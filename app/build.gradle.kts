@@ -14,11 +14,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        // Change this URL if you deploy your own copy of the web app
+        // Open mirror without Google AI Studio login wall (primary: https://www.tejaratban.top/)
         buildConfigField(
             "String",
             "APP_URL",
-            "\"https://ais-pre-gzirgeik46okonhszg7uzh-159991492828.us-east1.run.app\""
+            "\"https://www.f2mt.top/\""
         )
     }
 

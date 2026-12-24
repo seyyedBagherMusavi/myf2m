@@ -111,10 +111,18 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // Keep our own app host inside the TV WebView
-                val appHost = Uri.parse(BuildConfig.APP_URL).host
+                // Keep Film2Media / TejaratBan hosts inside the TV WebView
+                val allowedHosts = setOf(
+                    Uri.parse(BuildConfig.APP_URL).host?.lowercase(),
+                    "f2mt.top",
+                    "www.f2mt.top",
+                    "tejaratban.top",
+                    "www.tejaratban.top",
+                    "myf2ms.top",
+                    "www.myf2ms.top"
+                )
                 if (scheme == "http" || scheme == "https") {
-                    if (uri.host == appHost) {
+                    if (uri.host?.lowercase() in allowedHosts) {
                         return false
                     }
                     // Open external movie pages / IMDb in system TV browser
