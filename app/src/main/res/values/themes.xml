@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Film2MediaTV" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#0C0E13</item>
+        <item name="android:colorPrimary">#AFF444</item>
+        <item name="android:colorPrimaryDark">#0C0E13</item>
+        <item name="android:colorAccent">#AFF444</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
