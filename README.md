@@ -4,6 +4,8 @@
 
 > تقدیم به همه فیلم‌بازها و سریال‌بازهای عزیز 🍿❤️
 
+![Film2Media Android TV Screenshot](screenshot.png)
+
 ## 📥 دانلود و نصب (از GitHub Actions)
 
 1. به تب **Actions** همین مخزن بروید.
