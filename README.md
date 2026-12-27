@@ -6,12 +6,16 @@
 
 ![Film2Media Android TV Screenshot](screenshot.png)
 
-## 📥 دانلود و نصب (از GitHub Actions)
+## 📥 دانلود و نصب
 
+### روش سریع (GitHub Releases — بدون نیاز به لاگین)
+- مستقیم از لینک زیر آخرین نسخه APK را دانلود و روی Android TV نصب کنید:
+  [دانلود آخرین نسخه از Releases](https://github.com/seyyedBagherMusavi/myf2m/releases/latest)
+
+### روش جایگزین (GitHub Actions)
 1. به تب **Actions** همین مخزن بروید.
 2. آخرین اجرای موفق workflow را باز کنید.
-3. از بخش **Artifacts** فایل APK را دانلود کنید.
-4. فایل را روی **Android TV** یا ایمولاتور نصب کنید.
+3. از بخش **Artifacts** فایل APK را دانلود و از حالت zip خارج کنید.
 
 ## ⚙️ راه‌اندازی اولیه
 
