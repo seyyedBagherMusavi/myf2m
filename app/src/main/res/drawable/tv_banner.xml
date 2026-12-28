@@ -3,16 +3,34 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
+    <!-- Outer dark background -->
     <path
         android:fillColor="#0C0E13"
         android:pathData="M0,0h320v180h-320z" />
+    <!-- Inner subtle card -->
     <path
-        android:fillColor="#15171E"
+        android:fillColor="#11141B"
         android:pathData="M18,18h284v144h-284z" />
+    <!-- Centered circular dark badge matching website favicon -->
     <path
-        android:fillColor="#AFF444"
-        android:pathData="M132,58h56a12,12 0 0 1 12,12v40a12,12 0 0 1 -12,12h-56a12,12 0 0 1 -12,-12v-40a12,12 0 0 1 12,-12z" />
+        android:fillColor="#080A0D"
+        android:strokeColor="#1D222B"
+        android:strokeWidth="3"
+        android:pathData="M160,36a54,54 0 1,0 0,108a54,54 0 1,0 0,-108z" />
+    <!-- Left white stylized glyph -->
     <path
-        android:fillColor="#111A08"
-        android:pathData="M150,74L178,90L150,106Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M126,74 L164,74 C160,83 135,89 129,101 C124,111 131,121 145,121 L160,121" />
+    <!-- Right lime-green '2' glyph -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9DF500"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M152,59 L170,59 C184,59 191,68 187,80 C183,92 160,104 150,121 L189,121" />
 </vector>
