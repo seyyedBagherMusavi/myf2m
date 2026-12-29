@@ -577,11 +577,26 @@ class MainActivity : AppCompatActivity() {
             .setTitle("$title (${displayLinks.size} لینک پخش)")
             .setItems(labels) { _, which ->
                 val chosen = displayLinks[which]
+                val fallbacks = if (chosen.isTrailer) {
+                    arrayListOf()
+                } else {
+                    val chosenQ = parseQualityScore(chosen.label, chosen.url)
+                    ArrayList(
+                        displayLinks
+                            .filter { !it.isTrailer && it.url != chosen.url }
+                            .map { it to parseQualityScore(it.label, it.url) }
+                            .filter { (_, q) -> q > 0 && (chosenQ == 0 || q < chosenQ) }
+                            .sortedByDescending { it.second }
+                            .map { it.first.url }
+                            .distinct()
+                    )
+                }
                 startActivity(
                     Intent(this@MainActivity, PlayerActivity::class.java)
                         .putExtra(PlayerActivity.EXTRA_URL, chosen.url)
                         .putExtra(PlayerActivity.EXTRA_TITLE, if (chosen.isTrailer) "$title — تریلر" else title)
                         .putExtra(PlayerActivity.EXTRA_POSTER, posterUrl)
+                        .putStringArrayListExtra(PlayerActivity.EXTRA_FALLBACK_URLS, fallbacks)
                 )
             }
             .setNegativeButton("بستن", null)
@@ -597,6 +612,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
         builder.show()
+    }
+
+    private fun parseQualityScore(label: String, url: String): Int {
+        val text = "$label $url".lowercase()
+        return when {
+            text.contains("2160p") || text.contains("4k") -> 2160
+            text.contains("1080p") -> 1080
+            text.contains("720p") -> 720
+            text.contains("480p") -> 480
+            text.contains("360p") -> 360
+            else -> 0
+        }
     }
 
     private fun showSeasonPicker(seriesTitle: String, posterUrl: String, links: List<StreamLink>) {
