@@ -143,11 +143,12 @@ class PlayerActivity : AppCompatActivity() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                15_000, // minBufferMs
-                50_000, // maxBufferMs
-                1_500,  // bufferForPlaybackMs (faster start)
-                3_000   // bufferForPlaybackAfterRebufferMs
+                60_000,  // minBufferMs: start refilling while 60s is still buffered
+                120_000, // maxBufferMs: buffer up to 2 minutes ahead
+                2_500,   // bufferForPlaybackMs: start playing after 2.5s buffered
+                6_000    // bufferForPlaybackAfterRebufferMs: wait for 6s before resuming
             )
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         lastPositionMs = startPosMs
@@ -169,7 +170,7 @@ class PlayerActivity : AppCompatActivity() {
                                         switchToLowerQuality("سرعت نت کافی نیست")
                                     }
                                     slowNetRunnable = r
-                                    saveHandler.postDelayed(r, 12_000L)
+                                    saveHandler.postDelayed(r, 25_000L)
                                 }
                             }
                             Player.STATE_READY -> {
