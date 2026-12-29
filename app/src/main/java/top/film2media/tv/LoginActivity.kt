@@ -51,15 +51,17 @@ class LoginActivity : AppCompatActivity() {
             setOnClickListener {
                 val url = webView.url ?: sessionStore.loginUrl
                 val cm = CookieManager.getInstance()
-                val cookie = listOf(url, sessionStore.loginUrl, "https://tejaratban.top", "https://www.tejaratban.top")
+                val cookie = listOf(url, sessionStore.loginUrl, sessionStore.baseUrl, SessionStore.DEFAULT_BASE_URL)
                     .mapNotNull { cm.getCookie(it) }
                     .firstOrNull { it.isNotBlank() }
                     .orEmpty()
 
                 if (cookie.isNotBlank()) {
                     sessionStore.sessionCookie = cookie
-                    Toast.makeText(this@LoginActivity, "سشن با موفقیت ذخیره شد", Toast.LENGTH_SHORT).show()
-                    finish()
+                    extractPrivateDomainFromWebView {
+                        Toast.makeText(this@LoginActivity, "سشن با موفقیت ذخیره شد", Toast.LENGTH_SHORT).show()
+                        finish()
+                    }
                 } else {
                     statusText.text = "هنوز کوکی سشنی پیدا نشد."
                 }
@@ -139,14 +141,35 @@ class LoginActivity : AppCompatActivity() {
 
     private fun checkAndSaveLoggedInCookie(url: String?) {
         val cm = CookieManager.getInstance()
-        val cookie = listOfNotNull(url, sessionStore.loginUrl, "https://tejaratban.top", "https://www.tejaratban.top")
+        val cookie = listOfNotNull(url, sessionStore.loginUrl, sessionStore.baseUrl, SessionStore.DEFAULT_BASE_URL)
             .mapNotNull { cm.getCookie(it) }
             .firstOrNull { it.contains("wordpress_logged_in_") }
             .orEmpty()
         if (cookie.isNotBlank()) {
             sessionStore.sessionCookie = cookie
+            extractPrivateDomainFromWebView()
             statusText.text = "سشن فعال ذخیره شد ✓"
             statusText.setTextColor(Color.parseColor("#4ADE80"))
+        }
+    }
+
+    private fun extractPrivateDomainFromWebView(onDone: (() -> Unit)? = null) {
+        val js = """
+            (function() {
+              var el = document.querySelector('.private-domain-box a.domain-badge, a.domain-badge');
+              return el && el.href ? el.href : '';
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js) { raw ->
+            val domain = raw?.trim()?.trim('"')?.trimEnd('/').orEmpty()
+            if (domain.startsWith("http://") || domain.startsWith("https://")) {
+                sessionStore.baseUrl = domain
+                if (sessionStore.loginUrl.isBlank() || sessionStore.loginUrl == SessionStore.DEFAULT_LOGIN_URL) {
+                    sessionStore.loginUrl = "$domain/profile/"
+                }
+                statusText.text = "دامنه اختصاصی ذخیره شد: $domain"
+            }
+            onDone?.invoke()
         }
     }
 

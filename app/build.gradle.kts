@@ -14,11 +14,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        // Open mirror without Google AI Studio login wall (primary: https://www.tejaratban.top/)
+        // Initial entry URL when not logged in (dedicated domain is extracted after login)
         buildConfigField(
             "String",
             "APP_URL",
-            "\"https://www.tejaratban.top/\""
+            "\"https://www.myf2m.org/\""
         )
     }
 

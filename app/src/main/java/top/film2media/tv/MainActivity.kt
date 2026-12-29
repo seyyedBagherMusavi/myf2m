@@ -128,7 +128,7 @@ class MainActivity : AppCompatActivity() {
                 val encoded = java.net.URLEncoder.encode(q, "UTF-8")
                 openSection("جستجو: $q") { page ->
                     apiClient.fetchPageItems(
-                        "https://www.tejaratban.top/?s=$encoded&genre%5B%5D=0&sortby=newest&madeby%5B%5D=0&min_year=1800&paged=$page"
+                        "${sessionStore.baseUrl}/?s=$encoded&genre%5B%5D=0&sortby=newest&madeby%5B%5D=0&min_year=1800&paged=$page"
                     )
                 }
             }
@@ -233,17 +233,17 @@ class MainActivity : AppCompatActivity() {
         }
         val tWatchlist = makeTile("⭐ لیست تماشا", "پروفایل کاربری", "#1E293B") {
             openSection("لیست تماشا") { page ->
-                apiClient.fetchPageItems("https://www.tejaratban.top/profile/watchlist/page/$page/")
+                apiClient.fetchPageItems("${sessionStore.baseUrl}/profile/watchlist/page/$page/")
             }
         }
         val tMovies = makeTile("🎬 فیلم‌ها", "جدیدترین فیلم‌های سایت", "#172554") {
             openSection("فیلم‌ها") { page ->
-                apiClient.fetchPageItems("https://www.tejaratban.top/movies/page/$page/")
+                apiClient.fetchPageItems("${sessionStore.baseUrl}/movies/page/$page/")
             }
         }
         val tSeries = makeTile("📺 سریال‌ها", "جدیدترین سریال‌های سایت", "#312E81") {
             openSection("سریال‌ها") { page ->
-                apiClient.fetchPageItems("https://www.tejaratban.top/series/page/$page/")
+                apiClient.fetchPageItems("${sessionStore.baseUrl}/series/page/$page/")
             }
         }
         row1.addView(tContinue, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 14 })
@@ -255,13 +255,13 @@ class MainActivity : AppCompatActivity() {
         val row2 = makeRow()
         val tFavMovies = makeTile("🔥 منتخب فیلم‌های من", "دوبله • IMDb +7", "#064E3B") {
             openSection("منتخب فیلم‌های من") { page ->
-                apiClient.fetchPageItems("https://www.tejaratban.top/movies/page/$page/")
+                apiClient.fetchPageItems("${sessionStore.baseUrl}/movies/page/$page/")
                     .filter { it.isDubbed && it.rating >= 7.0 }
             }
         }
         val tFavSeries = makeTile("💎 منتخب سریال‌های من", "دوبله • IMDb +7 • بدون کره‌ای", "#134E4A") {
             openSection("منتخب سریال‌های من") { page ->
-                apiClient.fetchPageItems("https://www.tejaratban.top/series/page/$page/")
+                apiClient.fetchPageItems("${sessionStore.baseUrl}/series/page/$page/")
                     .filter { it.isDubbed && it.rating >= 7.0 && !it.isKorean }
             }
         }
@@ -360,7 +360,7 @@ class MainActivity : AppCompatActivity() {
         bgImage.load(url) {
             crossfade(600)
             addHeader("User-Agent", SessionStore.DESKTOP_UA)
-            addHeader("Referer", "https://www.tejaratban.top/")
+            addHeader("Referer", "${SessionStore(this@MainActivity).baseUrl}/")
         }
     }
 
@@ -387,7 +387,7 @@ class MainActivity : AppCompatActivity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val urlInput = EditText(this).apply {
-            hint = "آدرس صفحه ورود (مثال: https://www.tejaratban.top/profile/)"
+            hint = "آدرس صفحه ورود (مثال: https://www.myf2m.org/profile/)"
             setText(sessionStore.loginUrl)
             setSingleLine(true)
         }
@@ -568,27 +568,50 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLinkPicker(title: String, posterUrl: String, links: List<StreamLink>) {
-        val labels = links.map { it.label }.toTypedArray()
-        AlertDialog.Builder(this@MainActivity)
-            .setTitle("$title (${links.size} لینک پخش)")
+        val trailer = links.firstOrNull { it.isTrailer }
+        val streamLinks = links.filterNot { it.isTrailer }
+        val displayLinks = if (streamLinks.isNotEmpty()) streamLinks else links
+        val labels = displayLinks.map { it.label }.toTypedArray()
+
+        val builder = AlertDialog.Builder(this@MainActivity)
+            .setTitle("$title (${displayLinks.size} لینک پخش)")
             .setItems(labels) { _, which ->
+                val chosen = displayLinks[which]
                 startActivity(
                     Intent(this@MainActivity, PlayerActivity::class.java)
-                        .putExtra(PlayerActivity.EXTRA_URL, links[which].url)
-                        .putExtra(PlayerActivity.EXTRA_TITLE, title)
+                        .putExtra(PlayerActivity.EXTRA_URL, chosen.url)
+                        .putExtra(PlayerActivity.EXTRA_TITLE, if (chosen.isTrailer) "$title — تریلر" else title)
                         .putExtra(PlayerActivity.EXTRA_POSTER, posterUrl)
                 )
             }
             .setNegativeButton("بستن", null)
-            .show()
+
+        if (trailer != null && streamLinks.isNotEmpty()) {
+            builder.setNeutralButton("🎬 پخش تریلر") { _, _ ->
+                startActivity(
+                    Intent(this@MainActivity, PlayerActivity::class.java)
+                        .putExtra(PlayerActivity.EXTRA_URL, trailer.url)
+                        .putExtra(PlayerActivity.EXTRA_TITLE, "$title — تریلر")
+                        .putExtra(PlayerActivity.EXTRA_POSTER, posterUrl)
+                )
+            }
+        }
+        builder.show()
     }
 
     private fun showSeasonPicker(seriesTitle: String, posterUrl: String, links: List<StreamLink>) {
+        val trailer = links.firstOrNull { it.isTrailer }
+        val episodeLinks = links.filterNot { it.isTrailer }
+        if (episodeLinks.isEmpty()) {
+            showLinkPicker(seriesTitle, posterUrl, links)
+            return
+        }
+
         val seRegex = Regex("""[Ss](\d{1,2})[Ee](\d{1,3})""")
         val sRegex = Regex("""[Ss](\d{1,2})(?![A-Za-z0-9])|فصل\s*(\d{1,2})""")
 
         val bySeason = linkedMapOf<String, MutableList<Pair<String, StreamLink>>>()
-        for (link in links) {
+        for (link in episodeLinks) {
             val source = "${link.url} ${link.label}"
             val seMatch = seRegex.find(source)
             val seasonKey: String
@@ -613,7 +636,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val seasons = bySeason.keys.toList()
-        AlertDialog.Builder(this@MainActivity)
+        val builder = AlertDialog.Builder(this@MainActivity)
             .setTitle("$seriesTitle — انتخاب فصل")
             .setItems(seasons.toTypedArray()) { _, sIdx ->
                 val seasonName = seasons[sIdx]
@@ -637,7 +660,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("بستن", null)
-            .show()
+
+        if (trailer != null) {
+            builder.setNeutralButton("🎬 پخش تریلر") { _, _ ->
+                startActivity(
+                    Intent(this@MainActivity, PlayerActivity::class.java)
+                        .putExtra(PlayerActivity.EXTRA_URL, trailer.url)
+                        .putExtra(PlayerActivity.EXTRA_TITLE, "$seriesTitle — تریلر")
+                        .putExtra(PlayerActivity.EXTRA_POSTER, posterUrl)
+                )
+            }
+        }
+        builder.show()
     }
 
     private class MediaAdapter(
@@ -744,7 +778,7 @@ class MainActivity : AppCompatActivity() {
                 holder.poster.load(item.posterUrl) {
                     crossfade(true)
                     addHeader("User-Agent", SessionStore.DESKTOP_UA)
-                    addHeader("Referer", "https://www.tejaratban.top/")
+                    addHeader("Referer", "${SessionStore(holder.itemView.context).baseUrl}/")
                 }
             } else {
                 holder.poster.setImageDrawable(null)

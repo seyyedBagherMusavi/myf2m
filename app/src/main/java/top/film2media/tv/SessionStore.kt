@@ -34,6 +34,24 @@ class SessionStore(context: Context) {
         get() = prefs.getString("session_cookie", DEFAULT_SESSION_COOKIE) ?: DEFAULT_SESSION_COOKIE
         set(value) { prefs.edit().putString("session_cookie", value.trim()).apply() }
 
+    var baseUrl: String
+        get() = (prefs.getString("base_url", DEFAULT_BASE_URL) ?: DEFAULT_BASE_URL)
+            .trim()
+            .trimEnd('/')
+            .ifBlank { DEFAULT_BASE_URL }
+        set(value) {
+            val normalized = value.trim().trimEnd('/')
+            if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
+                prefs.edit().putString("base_url", normalized).apply()
+            }
+        }
+
+    val searchApiUrl: String
+        get() = "${baseUrl.trimEnd('/')}/quick-search"
+
+    val profileUrl: String
+        get() = "${baseUrl.trimEnd('/')}/profile/"
+
     var loginUrl: String
         get() = prefs.getString("login_url", DEFAULT_LOGIN_URL) ?: DEFAULT_LOGIN_URL
         set(value) { prefs.edit().putString("login_url", value.trim()).apply() }
@@ -48,8 +66,8 @@ class SessionStore(context: Context) {
         const val DEFAULT_USERNAME = ""
         const val DEFAULT_PASSWORD = ""
         const val DEFAULT_SESSION_COOKIE = ""
-        const val DEFAULT_LOGIN_URL = "https://www.tejaratban.top/profile/"
-        const val SEARCH_API_URL = "https://www.tejaratban.top/quick-search"
+        const val DEFAULT_BASE_URL = "https://www.myf2m.org"
+        const val DEFAULT_LOGIN_URL = "https://www.myf2m.org/profile/"
         const val IMAGE_CDN = "https://intocdn.top"
         const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }

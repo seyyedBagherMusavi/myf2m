@@ -25,7 +25,8 @@ data class MediaItem(
 
 data class StreamLink(
     val label: String,
-    val url: String
+    val url: String,
+    val isTrailer: Boolean = false
 )
 
 class F2MApiClient(private val sessionStore: SessionStore) {
@@ -46,12 +47,129 @@ class F2MApiClient(private val sessionStore: SessionStore) {
         RegexOption.IGNORE_CASE
     )
 
+    private val trailerModalRegex = Regex(
+        """id="trailerModal"[\s\S]*?<video[^>]+src="(https?://[^"]+\.(?:mp4|mkv|m3u8|avi)(?:\?[^"]*)?)"""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+    private val videoTagRegex = Regex(
+        """<video[^>]+src="(https?://[^"]+\.(?:mp4|mkv|m3u8|avi)(?:\?[^"]*)?)"""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private val fdlJsonRegex = Regex(
+        """id="fdl-eps"[^>]*>[\s\S]*?<script\s+type="application/json">\s*(\{[\s\S]*?\})\s*</script>""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private fun parseFdlSeriesLinks(html: String, seen: MutableSet<String>): List<StreamLink> {
+        val jsonStr = fdlJsonRegex.find(html)?.groupValues?.get(1) ?: return emptyList()
+        return try {
+            val root = JSONObject(jsonStr)
+            val baseObj = root.optJSONObject("base") ?: return emptyList()
+            val seasonsArr = root.optJSONArray("seasons") ?: return emptyList()
+            val result = ArrayList<StreamLink>()
+
+            for (sIdx in 0 until seasonsArr.length()) {
+                val seasonObj = seasonsArr.optJSONObject(sIdx) ?: continue
+                val typesObj = seasonObj.optJSONObject("types") ?: continue
+                val seasonNum = sIdx + 1
+
+                val typeEntries = listOf(
+                    "dub" to "دوبله فارسی",
+                    "sub" to "زیرنویس چسبیده"
+                )
+                for ((typeKey, typeLabel) in typeEntries) {
+                    val qualsArr = typesObj.optJSONArray(typeKey) ?: continue
+                    for (qIdx in 0 until qualsArr.length()) {
+                        val qualObj = qualsArr.optJSONObject(qIdx) ?: continue
+                        val q = qualObj.optString("q", "").trim()
+                        val epsArr = qualObj.optJSONArray("eps") ?: continue
+                        for (eIdx in 0 until epsArr.length()) {
+                            val epTuple = epsArr.optJSONArray(eIdx) ?: continue
+                            if (epTuple.length() < 7) continue
+                            val epNum = epTuple.optInt(0, eIdx + 1)
+                            val sizeMb = epTuple.optInt(3, 0)
+                            val baseId = epTuple.optString(5, "")
+                            val relPath = epTuple.optString(6, "").trimStart('/')
+                            val baseUrl = baseObj.optString(baseId, "").trimEnd('/')
+                            if (baseUrl.isBlank() || relPath.isBlank()) continue
+                            val fullUrl = "$baseUrl/$relPath"
+                            if (!seen.add(fullUrl)) continue
+                            val sizeText = if (sizeMb > 0) " • ${sizeMb}MB" else ""
+                            val qualText = if (q.isNotBlank()) " • $q" else ""
+                            result.add(
+                                StreamLink(
+                                    label = "فصل $seasonNum • قسمت $epNum • $typeLabel$qualText$sizeText",
+                                    url = fullUrl,
+                                    isTrailer = false
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private val privateDomainHrefFirstRegex = Regex(
+        """<a[^>]+href=["'](https?://[^"']+)["'][^>]+class=["'][^"']*domain-badge[^"']*["'][^>]*>""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+    private val privateDomainClassFirstRegex = Regex(
+        """<a[^>]+class=["'][^"']*domain-badge[^"']*["'][^>]+href=["'](https?://[^"']+)["'][^>]*>""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+    private val privateDomainLabelRegex = Regex(
+        """اختصاصی[\s\S]{0,300}?href=["'](https?://[^"']+)["']""",
+        setOf(RegexOption.IGNORE_CASE)
+    )
+
+    fun extractPrivateDomainFromHtml(html: String): String? {
+        val raw = privateDomainHrefFirstRegex.find(html)?.groupValues?.get(1)
+            ?: privateDomainClassFirstRegex.find(html)?.groupValues?.get(1)
+            ?: privateDomainLabelRegex.find(html)?.groupValues?.get(1)
+        return raw?.trim()?.trimEnd('/')
+    }
+
+    fun fetchPrivateDomain(): String? {
+        val reqBuilder = Request.Builder()
+            .url(sessionStore.profileUrl)
+            .get()
+            .header("User-Agent", SessionStore.DESKTOP_UA)
+            .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+            .header("Accept-Language", "fa-IR,fa;q=0.9,en;q=0.8")
+
+        val cookie = sessionStore.sessionCookie
+        if (cookie.isNotBlank()) {
+            reqBuilder.header("Cookie", cookie)
+        }
+
+        return try {
+            client.newCall(reqBuilder.build()).execute().use { resp ->
+                val html = resp.body?.string().orEmpty()
+                val domain = extractPrivateDomainFromHtml(html)
+                if (!domain.isNullOrBlank()) {
+                    sessionStore.baseUrl = domain
+                    if (sessionStore.loginUrl.isBlank() || sessionStore.loginUrl == SessionStore.DEFAULT_LOGIN_URL) {
+                        sessionStore.loginUrl = "$domain/profile/"
+                    }
+                }
+                domain
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun fetchMediaLinks(pagePath: String): List<StreamLink> {
         val fullUrl = if (pagePath.startsWith("http")) {
             pagePath
         } else {
             val path = if (pagePath.startsWith("/")) pagePath else "/$pagePath"
-            "https://www.tejaratban.top$path"
+            "${sessionStore.baseUrl}$path"
         }
 
         val reqBuilder = Request.Builder()
@@ -73,6 +191,29 @@ class F2MApiClient(private val sessionStore: SessionStore) {
             val seen = HashSet<String>()
             val links = ArrayList<StreamLink>()
 
+            // 1. Always extract trailer from #trailerModal or <video src="..."> for both movies and series
+            val trailerUrl = trailerModalRegex.find(html)?.groupValues?.get(1)?.trim()
+                ?: videoTagRegex.findAll(html)
+                    .map { it.groupValues[1].trim() }
+                    .firstOrNull { it.contains("trailer", ignoreCase = true) || it.endsWith(".mp4", ignoreCase = true) }
+            if (!trailerUrl.isNullOrBlank() && seen.add(trailerUrl)) {
+                links.add(
+                    StreamLink(
+                        label = "🎬 پخش تریلر",
+                        url = trailerUrl,
+                        isTrailer = true
+                    )
+                )
+            }
+
+            // 2. Parse series download box JSON (fdl-eps) if present
+            val fdlLinks = parseFdlSeriesLinks(html, seen)
+            if (fdlLinks.isNotEmpty()) {
+                links.addAll(fdlLinks)
+                return links
+            }
+
+            // 3. Extract download/stream <a href="..."> links
             for (match in linkRegex.findAll(html)) {
                 val url = match.groupValues[1].trim()
                 if (!seen.add(url)) continue
@@ -85,17 +226,26 @@ class F2MApiClient(private val sessionStore: SessionStore) {
                     rawLabel.isNotBlank() && rawLabel.length <= 80 -> "$rawLabel ($fileName)"
                     else -> fileName.ifBlank { url }
                 }
-                links.add(StreamLink(label = label, url = url))
-                if (links.size >= 30) break
+                val isTrailer = url.contains("trailer", ignoreCase = true)
+                links.add(StreamLink(label = label, url = url, isTrailer = isTrailer))
+                if (links.size >= 31) break
             }
 
-            if (links.isEmpty()) {
+            // 3. Fallback to raw URLs only if no non-trailer links were found
+            if (links.none { !it.isTrailer }) {
                 for (match in rawUrlRegex.findAll(html)) {
                     val url = match.value.trim()
                     if (!seen.add(url)) continue
                     val fileName = url.substringAfterLast('/').substringBefore('?')
-                    links.add(StreamLink(label = fileName.ifBlank { url }, url = url))
-                    if (links.size >= 30) break
+                    val isTrailer = url.contains("trailer", ignoreCase = true)
+                    links.add(
+                        StreamLink(
+                            label = if (isTrailer) "🎬 پخش تریلر ($fileName)" else fileName.ifBlank { url },
+                            url = url,
+                            isTrailer = isTrailer
+                        )
+                    )
+                    if (links.size >= 31) break
                 }
             }
 
@@ -132,8 +282,9 @@ class F2MApiClient(private val sessionStore: SessionStore) {
     }
 
     fun fetchHomeBanners(): List<MediaItem> {
+        val baseUrl = sessionStore.baseUrl
         val reqBuilder = Request.Builder()
-            .url("https://www.tejaratban.top/")
+            .url("$baseUrl/")
             .get()
             .header("User-Agent", SessionStore.DESKTOP_UA)
             .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
@@ -149,7 +300,7 @@ class F2MApiClient(private val sessionStore: SessionStore) {
             if (html.isBlank()) return emptyList()
 
             val sectionStart = html.indexOf("id=\"suggested-movies\"")
-            if (sectionStart == -1) return fetchPageItems("https://www.tejaratban.top/")
+            if (sectionStart == -1) return fetchPageItems("$baseUrl/")
             val sectionHtml = html.substring(sectionStart).substringBefore("</section>")
 
             val slides = sectionHtml.split(Regex("""<(?:div|li)[^>]*class="[^"]*splide__slide[^"]*"[^>]*>""", RegexOption.IGNORE_CASE))
@@ -253,7 +404,7 @@ class F2MApiClient(private val sessionStore: SessionStore) {
                     )
                 )
             }
-            return if (result.isNotEmpty()) result else fetchPageItems("https://www.tejaratban.top/")
+            return if (result.isNotEmpty()) result else fetchPageItems("$baseUrl/")
         }
     }
 
@@ -429,7 +580,7 @@ class F2MApiClient(private val sessionStore: SessionStore) {
         }
 
         val reqBuilder = Request.Builder()
-            .url(SessionStore.SEARCH_API_URL)
+            .url(sessionStore.searchApiUrl)
             .post(payload.toString().toRequestBody(jsonMediaType))
             .header("Accept", "application/json")
             .header("User-Agent", "Film2MediaTV/1.0")

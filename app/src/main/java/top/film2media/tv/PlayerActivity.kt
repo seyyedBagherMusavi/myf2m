@@ -91,7 +91,7 @@ class PlayerActivity : AppCompatActivity() {
         val sessionStore = SessionStore(this)
         val headers = mutableMapOf(
             "User-Agent" to SessionStore.DESKTOP_UA,
-            "Referer" to "https://www.tejaratban.top/"
+            "Referer" to "${SessionStore(this).baseUrl}/"
         )
         if (sessionStore.hasSession()) {
             headers["Cookie"] = sessionStore.sessionCookie
